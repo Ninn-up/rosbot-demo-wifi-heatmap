@@ -1,0 +1,21 @@
+# Default ROS 2 Foxy parameters for limo_wifi_heatmap (AgileX LIMO PRO)
+# At standard 0.05 m/pixel map resolution:
+#   density: 10         -> 0.50 m between measurement waypoints
+#   collision_range: 6  -> 0.30 m clearance from obstacles/unknown space (LIMO body is 0.322 x 0.220 m)
+
+waypoint_rssi_collector:
+  ros__parameters:
+    density: 10
+    collision_range: 6
+    num_measurements: 10
+    measurement_interval: 0.5
+    goal_timeout: 60.0
+    wifi_interface: ""
+    map_frame: "map"
+    base_frame: "base_link"
+    order_waypoints: true
+    show_preview: false
+
+heatmap_generator:
+  ros__parameters:
+    show_gui: false

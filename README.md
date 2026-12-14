@@ -1,60 +1,125 @@
-# rosbot-demo-wifi-heatmap
-This project allows to measure and display RSSI (Received Signal Strength Indication) of a given Wi-Fi network in the desired area, using ROSbot 2 PRO and PC, connected over a peer-to-peer [Husarnet VPN network](https://husarnet.com/). The entire software is based on [rosbot-pro-demo](https://github.com/DominikN/rosbot-pro-demo.git)
+# Wi-Fi RSSI Heatmap para AgileX LIMO PRO (ROS 2 Foxy)
 
-## Setup
-1. Create Husarnet network according to [this tutorial](https://husarnet.com/docs/begin-linux)
-2. Clone contents of this repository to pc and ROSbot:
-~~~ bash
-git clone https://github.com/husarion/rosbot-demo-wifi-heatmap.git
-~~~
+Este repositório contém os pacotes ROS 2 Foxy **`limo_wifi_heatmap_interfaces`** e **`limo_wifi_heatmap`**, portados do projeto original `rosbot-demo-wifi-heatmap` (ROS 2 Galactic + Docker + Husarnet + `ros1_bridge` + plugin C++ do Nav2) para rodar **nativamente no AgileX LIMO PRO** (NVIDIA Jetson Orin Nano, Ubuntu 20.04, ROS 2 Foxy, Nav2 + Cartographer).
 
-3. Create '.env' file inside 'docker-compose' folder, paste your Husarnet joincode and generate DDS config files:
-    ~~~
-    ./generate-vpn-config.sh
-    ~~~
-This will create `secrets` file, which you need to copy to the same directory on another device.
+> Os arquivos originais do ROSbot (`nav2-wifi-heatmap/`, `mapper-packages/`, `docker-compose/`) foram mantidos apenas como referência. Para o LIMO PRO, utilize apenas `limo_wifi_heatmap_interfaces/` e `limo_wifi_heatmap/`.
 
-4.  On ROSbot:
-    Run bash script exposing /proc/net/wireless data to the container:
-    ~~~ bash
-    chmod +x rosbot-demo-wifi-heatmap/net_expose.sh
-    rosbot-demo-wifi-heatmap/net_expose.sh &
-    ~~~
-5. On pc:
-   Run script enabling RViz:
-   ~~~ bash
-   xhost local:root
-   ~~~
-   
-## Launch 
-On pc:
-~~~ bash
-cd rosbot-demo-wifi-heatmap/docker-compose
-docker compose -f compose.pc.yaml -f compose.pc.husarnet.yaml up
-~~~
-On rosbot:
-~~~ bash
-cd rosbot-demo-wifi-heatmap/docker-compose
-docker compose -f compose.rosbot.yaml -f compose.rosbot.husarnet.yaml up
-~~~
-## Usage
-1. Mapping:
-At first an appropriate map of the desired area needs to be created using RViz goal pose, which allows the user to pass waypoints to the robot. While reaching those waypoints ROSbot will map the area around it thanks to the SLAM toolbox. Several important things must be considered while mapping and choosing environment to map:
-    - Points too close to obstacles or unknown areas will not be marked as waypoints
-    - The fewer obstacles, the better because ROSbot will be able to measure RSSI in a more waypoints, resulting in more accurate heatmap at the end
-    - Remember that some obstacles are invisible to ROSbot's lidar for example transparent surfaces or obstacles located under the lidar's view
-2. Measuring:
-After the desired area is mapped, execute the following command on your pc to start the process of autonomous measurement:
-    
-~~~ bash
- docker exec docker-compose-mappers-1 /run.sh
-~~~
+---
 
-After running this command a map will be displayed with waypoints marked. Green ones are actual waypoints marked for measurement, while the red ones were considered too close to obstacles or unknown areas. Remember that in the areas with fewer waypoints, data will also be less accurate (less data for interpolation). ROSbot will start going through all green waypoints, measuring RSSI for ten seconds in each one and sending data to a ROS2 node on pc.
+## O que mudou na portabilidade para o LIMO PRO (ROS 2 Foxy)
 
-3. After all the waypoints have been achieved, two heatmaps will be generated based on the collected data. Raw images will be saved in '/heatmaps' repository. For full figures with heatbars use the SAVE button in matplotlib GUI and save images in '/heatmaps' directory, which at default is mounted on the folder with the same name in your home directory.
-## Results
-Here are the results of RSSI measurement in our office:
-![result1](/sample-images/Figure_1.png)
-![result2](/sample-images/Figure_2.png)
+| Componente | Original (ROSbot 2 PRO) | Portado (AgileX LIMO PRO — ROS 2 Foxy) |
+| :--- | :--- | :--- |
+| **Navegação / Waypoints** | Plugin C++ `nav2_core::WaypointTaskExecutor` + `nav2_params.yaml` customizado (Galactic) | Action client ROS 2 Foxy direto no `/navigate_to_pose` do `limo_nav2.launch.py` (sem alterar o Nav2 do LIMO) |
+| **Leitura de RSSI** | C++ lendo arquivo espelhado por `net_expose.sh` via volume Docker | Leitura nativa de `/proc/net/wireless` (com fallback para `iw` e `iwconfig`) em Python |
+| **Infraestrutura** | Docker + Husarnet VPN + `ros1_bridge` + PC separado | Execução nativa na Jetson Orin Nano (8 GB RAM, Ubuntu 20.04), acesso via NoMachine ou SSH |
+| **Interpolação / Heatmap** | `RBFInterpolator` (SciPy >= 1.7, incompatível com SciPy 1.3.3 do Ubuntu 20.04) | Compatível com Ubuntu 20.04 / SciPy 1.3.3 (fallback para `scipy.interpolate.Rbf`) + vetorizado em NumPy |
+| **Correções aplicadas** | Bug de transposição em mapas não-quadrados, divisão por zero sem leitura de RSSI, caminho relativo do `.pgm` | Corrigidos + ordenação em zigue-zague (*boustrophedon*), timeout por waypoint, exportação em CSV e figuras prontas com barra de cores |
 
+---
+
+## Pré-requisitos no LIMO PRO
+
+1. **Selecione ROS 2 em cada terminal**: conforme a Seção 6 do manual do LIMO PRO, como ROS 1 e ROS 2 estão instalados, ao abrir um novo terminal digite **`2`** e pressione **Enter** para ativar o ambiente **ROS 2 Foxy**.
+2. **Conecte o LIMO PRO à rede Wi-Fi** cujo sinal RSSI você deseja mapear (Seção 1.10.2 do manual).
+3. **Recomendado — Modo Diferencial 4WD** (Seção 1.8 do manual):
+   - Puxe as travas frontais, gire 30° no sentido horário (linha curta apontando para frente) e encaixe até o LED ficar **amarelo** (modo diferencial 4WD), que gira no próprio eixo e navega com mais precisão entre waypoints em ambientes internos.
+   - *(Os modos Mecanum e esteira usam o mesmo `limo_nav2.launch.py`; para modo Ackermann, utilize `limo_nav2_ackmann.launch.py`.)*
+4. **Dependências Python 3** (na Jetson Orin Nano):
+   ```bash
+   sudo apt-get update
+   sudo apt-get install -y python3-numpy python3-scipy python3-matplotlib python3-opencv python3-yaml wireless-tools iw
+   ```
+
+---
+
+## Instalação no LIMO PRO
+
+Copie ambos os pacotes para `/home/agilex/limo_ros2_ws/src/` e compile com `colcon build`:
+
+```bash
+cp -r /caminho/para/rosbot-demo-wifi-heatmap/limo_wifi_heatmap_interfaces /home/agilex/limo_ros2_ws/src/
+cp -r /caminho/para/rosbot-demo-wifi-heatmap/limo_wifi_heatmap /home/agilex/limo_ros2_ws/src/
+cd /home/agilex/limo_ros2_ws
+colcon build --packages-select limo_wifi_heatmap_interfaces limo_wifi_heatmap
+source install/setup.bash
+```
+
+---
+
+## Passo a passo para realizar medições
+
+> Lembre-se de digitar **`2`** + **Enter** ao abrir cada terminal no LIMO PRO para selecionar o ROS 2 Foxy.
+
+### 1. Mapear o ambiente de teste (Cartographer)
+Siga a Seção 5.2 do manual do LIMO PRO:
+
+- **Terminal 1** (base + LiDAR T-mini Pro):
+  ```bash
+  ros2 launch limo_bringup limo_start.launch.py
+  ```
+- **Terminal 2** (SLAM Cartographer):
+  ```bash
+  ros2 launch limo_bringup cartographer.launch.py
+  ```
+- Conduza o LIMO PRO lentamente pelo ambiente (via app Bluetooth ou teleop).
+- **Terminal 3** (salvar o mapa):
+  ```bash
+  cd /home/agilex/limo_ros2_ws/src/limo_ros2/limo_bringup/maps
+  ros2 run nav2_map_server map_saver_cli -f meu_mapa
+  ```
+- Encerre os terminais do mapeamento (`Ctrl+C`).
+
+### 2. Iniciar a navegação (Nav2)
+Siga a Seção 6.2 do manual do LIMO PRO:
+
+- Atualize o nome do mapa (`meu_mapa.yaml`) em `/home/agilex/limo_ros2_ws/src/limo_ros2/limo_bringup/launch/limo_nav2.launch.py` e recompile com `colcon build` (conforme Seção 6.2 do manual).
+- **Terminal 1**:
+  ```bash
+  ros2 launch limo_bringup limo_start.launch.py
+  ```
+- **Terminal 2**:
+  ```bash
+  ros2 launch limo_bringup limo_nav2.launch.py
+  ```
+- No **RViz2**, use **2D Pose Estimate** para alinhar a pose inicial do LIMO PRO até o scan do LiDAR coincidir com as paredes do mapa.
+- Certifique-se de que o LIMO PRO está em **modo comando** (e não bloqueado no modo controle remoto manual).
+
+### 3. Executar a coleta autônoma de RSSI e geração do heatmap
+
+- **Terminal 3**:
+  ```bash
+  source /home/agilex/limo_ros2_ws/install/setup.bash
+  ros2 launch limo_wifi_heatmap wifi_heatmap.launch.py \
+    map_yaml:=/home/agilex/limo_ros2_ws/src/limo_ros2/limo_bringup/maps/meu_mapa.yaml \
+    density:=10 \
+    collision_range:=6 \
+    num_measurements:=10 \
+    show_gui:=false
+  ```
+
+### Parâmetros configuráveis
+
+| Parâmetro | Padrão | Descrição |
+| :--- | :--- | :--- |
+| `map_yaml` | `~/limo_ros2_ws/src/limo_ros2/limo_bringup/maps/map11.yaml` | Caminho para o `.yaml` do mapa salvo |
+| `output_dir` | `~/heatmaps` | Pasta onde serão salvos os heatmaps e o CSV |
+| `density` | `10` | Espaçamento entre waypoints em pixels (`10 px` = `0,50 m` na resolução `0,05 m/px`) |
+| `collision_range` | `6` | Margem de segurança em pixels ao redor de obstáculos (`6 px` = `0,30 m`) |
+| `num_measurements` | `10` | Quantidade de leituras de RSSI tiradas em cada waypoint para calcular a média |
+| `measurement_interval` | `0.5` | Intervalo (s) entre leituras consecutivas em cada waypoint |
+| `goal_timeout` | `60.0` | Tempo máximo (s) por waypoint antes de cancelar e pular |
+| `wifi_interface` | `""` (auto) | Interface Wi-Fi (ex.: `wlan0`). Vazio detecta automaticamente |
+| `show_gui` | `false` | Se `true` (com NoMachine/monitor), exibe as janelas interativas do Matplotlib |
+
+---
+
+## Arquivos gerados (`~/heatmaps/`)
+
+Ao concluir a varredura, o sistema salva automaticamente:
+- `waypoints_preview_<data>.png`: mapa com waypoints válidos (verde) e descartados por proximidade a obstáculos (vermelho).
+- `rssi_measurements_<data>.csv`: tabela com coordenadas reais `(x, y)` em metros, pixels `(col, row)` e RSSI médio (dBm).
+- `figure_absolute_heatmap_<data>.png`: mapa de calor absoluto (`-100` a `0` dBm) com eixos em metros e barra de cores.
+- `figure_relative_heatmap_<data>.png`: mapa de calor relativo (`min` a `max` medido) filtrado, com eixos em metros e barra de cores.
+- `figure_waypoints_<data>.png`: mapa com os pontos efetivamente medidos coloridos por intensidade.
+- `heatmap_<data>.png`, `rel_heatmap_<data>.png`, `map_with_waypoints_<data>.png`: imagens brutas sobrepostas ao mapa.
