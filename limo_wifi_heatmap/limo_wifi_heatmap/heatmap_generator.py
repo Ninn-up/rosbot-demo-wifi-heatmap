@@ -6,7 +6,12 @@ import datetime
 import os
 
 import matplotlib
-if not os.environ.get('DISPLAY'):
+try:
+    if not os.environ.get('DISPLAY'):
+        matplotlib.use('Agg')
+    else:
+        import tkinter  # noqa: F401
+except ImportError:
     matplotlib.use('Agg')
 
 import cv2

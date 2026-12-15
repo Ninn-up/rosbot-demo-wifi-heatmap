@@ -1,0 +1,124 @@
+<?xml version="1.0"?>
+<sdf version="1.6">
+  <world name="test_arena">
+    <include>
+      <uri>model://sun</uri>
+    </include>
+    <include>
+      <uri>model://ground_plane</uri>
+    </include>
+
+    <physics type="ode">
+      <real_time_update_rate>1000.0</real_time_update_rate>
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1</real_time_factor>
+    </physics>
+
+    <gui fullscreen="0">
+      <camera name="user_camera">
+        <pose>0.0 -5.2 6.8 0 0.88 1.57</pose>
+        <view_controller>orbit</view_controller>
+      </camera>
+    </gui>
+
+    <!-- North wall: y = +2.5, x in [-3.0, +3.0] -->
+    <model name="wall_north">
+      <static>true</static>
+      <pose>0.0 2.5 0.5 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>6.15 0.15 1.0</size></box></geometry></collision>
+        <visual name="v">
+          <geometry><box><size>6.15 0.15 1.0</size></box></geometry>
+          <material><ambient>0.75 0.77 0.80 1</ambient><diffuse>0.75 0.77 0.80 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- South wall: y = -2.5, x in [-3.0, +3.0] -->
+    <model name="wall_south">
+      <static>true</static>
+      <pose>0.0 -2.5 0.5 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>6.15 0.15 1.0</size></box></geometry></collision>
+        <visual name="v">
+          <geometry><box><size>6.15 0.15 1.0</size></box></geometry>
+          <material><ambient>0.75 0.77 0.80 1</ambient><diffuse>0.75 0.77 0.80 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- West wall: x = -3.0, y in [-2.5, +2.5] -->
+    <model name="wall_west">
+      <static>true</static>
+      <pose>-3.0 0.0 0.5 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>0.15 5.15 1.0</size></box></geometry></collision>
+        <visual name="v">
+          <geometry><box><size>0.15 5.15 1.0</size></box></geometry>
+          <material><ambient>0.75 0.77 0.80 1</ambient><diffuse>0.75 0.77 0.80 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- East wall: x = +3.0, y in [-2.5, +2.5] -->
+    <model name="wall_east">
+      <static>true</static>
+      <pose>3.0 0.0 0.5 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>0.15 5.15 1.0</size></box></geometry></collision>
+        <visual name="v">
+          <geometry><box><size>0.15 5.15 1.0</size></box></geometry>
+          <material><ambient>0.75 0.77 0.80 1</ambient><diffuse>0.75 0.77 0.80 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Interior partition wall: x = +0.4, y in [-2.5, +0.5] (leaves 2.0m doorway on top) -->
+    <model name="wall_partition">
+      <static>true</static>
+      <pose>0.4 -1.0 0.5 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>0.15 3.0 1.0</size></box></geometry></collision>
+        <visual name="v">
+          <geometry><box><size>0.15 3.0 1.0</size></box></geometry>
+          <material><ambient>0.60 0.65 0.72 1</ambient><diffuse>0.60 0.65 0.72 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Small interior pillar: (-1.4, +1.0), 0.5 x 0.5 m -->
+    <model name="pillar_1">
+      <static>true</static>
+      <pose>-1.4 1.0 0.45 0 0 0</pose>
+      <link name="link">
+        <collision name="c"><geometry><box><size>0.50 0.50 0.90</size></box></geometry></collision>
+        <visual name="v">
+          <geometry><box><size>0.50 0.50 0.90</size></box></geometry>
+          <material><ambient>0.82 0.52 0.25 1</ambient><diffuse>0.82 0.52 0.25 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Visual marker for Simulated Wi-Fi Router (AP) at (2.4, -1.8) -->
+    <model name="wifi_router_marker">
+      <static>true</static>
+      <pose>2.4 -1.8 0.15 0 0 0</pose>
+      <link name="link">
+        <visual name="router_body">
+          <geometry><box><size>0.22 0.16 0.05</size></box></geometry>
+          <material><ambient>0.10 0.80 0.25 1</ambient><diffuse>0.10 0.80 0.25 1</diffuse></material>
+        </visual>
+        <visual name="antenna_1">
+          <pose>-0.06 0.0 0.12 0 0 0</pose>
+          <geometry><cylinder><radius>0.01</radius><length>0.22</length></cylinder></geometry>
+          <material><ambient>0.10 0.10 0.10 1</ambient><diffuse>0.10 0.10 0.10 1</diffuse></material>
+        </visual>
+        <visual name="antenna_2">
+          <pose>0.06 0.0 0.12 0 0 0</pose>
+          <geometry><cylinder><radius>0.01</radius><length>0.22</length></cylinder></geometry>
+          <material><ambient>0.10 0.10 0.10 1</ambient><diffuse>0.10 0.10 0.10 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

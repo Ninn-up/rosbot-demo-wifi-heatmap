@@ -51,6 +51,9 @@ class LimoWaypointRssiCollector(Node):
         self.declare_parameter('base_frame', 'base_link')
         self.declare_parameter('order_waypoints', True)
         self.declare_parameter('show_preview', False)
+        self.declare_parameter('simulate_rssi', False)
+        self.declare_parameter('ap_x', 2.0)
+        self.declare_parameter('ap_y', 1.5)
 
         self.yaml_path = os.path.expanduser(
             self.get_parameter('path_to_yaml').get_parameter_value().string_value
@@ -87,6 +90,15 @@ class LimoWaypointRssiCollector(Node):
         )
         self.show_preview = bool(
             self.get_parameter('show_preview').get_parameter_value().bool_value
+        )
+        self.simulate_rssi = bool(
+            self.get_parameter('simulate_rssi').get_parameter_value().bool_value
+        )
+        self.ap_x = float(
+            self.get_parameter('ap_x').get_parameter_value().double_value
+        )
+        self.ap_y = float(
+            self.get_parameter('ap_y').get_parameter_value().double_value
         )
 
         # Publishers
@@ -274,8 +286,10 @@ class LimoWaypointRssiCollector(Node):
             if not self._navigate_to(wp):
                 continue
 
+            pose_pt = self._get_robot_pose(wp)
+            mode_label = 'simulated Wi-Fi' if self.simulate_rssi else 'Wi-Fi'
             self.get_logger().info(
-                f'[{idx}/{total}] Reached waypoint. Measuring Wi-Fi RSSI ({self.num_measurements} samples)...'
+                f'[{idx}/{total}] Reached waypoint. Measuring {mode_label} RSSI ({self.num_measurements} samples)...'
             )
             mean_rssi = measure_mean_rssi(
                 num_measurements=self.num_measurements,
@@ -283,6 +297,12 @@ class LimoWaypointRssiCollector(Node):
                 interface=self.wifi_interface,
                 sleep_fn=self._spin_sleep,
                 should_stop_fn=lambda: not rclpy.ok(),
+                simulate=self.simulate_rssi,
+                robot_xy=(pose_pt.x, pose_pt.y),
+                ap_xy=(self.ap_x, self.ap_y),
+                map_img=self.map_img,
+                origin=(self.origin.x, self.origin.y),
+                resolution=self.resolution,
             )
             if mean_rssi is None:
                 self.get_logger().warn(
@@ -290,7 +310,6 @@ class LimoWaypointRssiCollector(Node):
                 )
                 continue
 
-            pose_pt = self._get_robot_pose(wp)
             msg = RssiAtWaypoint()
             msg.coordinates = pose_pt
             msg.rssi = int(max(-128, min(0, mean_rssi)))
@@ -322,6 +341,7 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
+        node._action_client.destroy()
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

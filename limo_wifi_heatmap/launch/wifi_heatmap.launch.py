@@ -58,6 +58,26 @@ def generate_launch_description():
         default_value='false',
         description='Set true to display interactive Matplotlib windows when DISPLAY is available',
     )
+    use_sim_time_arg = DeclareLaunchArgument(
+        'use_sim_time',
+        default_value='false',
+        description='Use Gazebo simulation clock (/clock)',
+    )
+    simulate_rssi_arg = DeclareLaunchArgument(
+        'simulate_rssi',
+        default_value='false',
+        description='Simulate Wi-Fi RSSI propagation (for Gazebo testing without real router movement)',
+    )
+    ap_x_arg = DeclareLaunchArgument(
+        'ap_x',
+        default_value='2.0',
+        description='Simulated Wi-Fi router X coordinate in map frame (m)',
+    )
+    ap_y_arg = DeclareLaunchArgument(
+        'ap_y',
+        default_value='1.5',
+        description='Simulated Wi-Fi router Y coordinate in map frame (m)',
+    )
 
     heatmap_generator_node = Node(
         package='limo_wifi_heatmap',
@@ -65,6 +85,7 @@ def generate_launch_description():
         name='heatmap_generator',
         output='screen',
         parameters=[{
+            'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
             'path_to_yaml': ParameterValue(LaunchConfiguration('map_yaml'), value_type=str),
             'output_dir': ParameterValue(LaunchConfiguration('output_dir'), value_type=str),
             'show_gui': ParameterValue(LaunchConfiguration('show_gui'), value_type=bool),
@@ -77,6 +98,7 @@ def generate_launch_description():
         name='waypoint_rssi_collector',
         output='screen',
         parameters=[{
+            'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
             'path_to_yaml': ParameterValue(LaunchConfiguration('map_yaml'), value_type=str),
             'output_dir': ParameterValue(LaunchConfiguration('output_dir'), value_type=str),
             'density': ParameterValue(LaunchConfiguration('density'), value_type=int),
@@ -89,6 +111,9 @@ def generate_launch_description():
             'base_frame': 'base_link',
             'order_waypoints': True,
             'show_preview': ParameterValue(LaunchConfiguration('show_gui'), value_type=bool),
+            'simulate_rssi': ParameterValue(LaunchConfiguration('simulate_rssi'), value_type=bool),
+            'ap_x': ParameterValue(LaunchConfiguration('ap_x'), value_type=float),
+            'ap_y': ParameterValue(LaunchConfiguration('ap_y'), value_type=float),
         }],
     )
 
@@ -102,6 +127,10 @@ def generate_launch_description():
         goal_timeout_arg,
         wifi_interface_arg,
         show_gui_arg,
+        use_sim_time_arg,
+        simulate_rssi_arg,
+        ap_x_arg,
+        ap_y_arg,
         heatmap_generator_node,
         waypoint_collector_node,
     ])

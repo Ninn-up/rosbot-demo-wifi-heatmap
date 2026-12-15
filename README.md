@@ -123,3 +123,34 @@ Ao concluir a varredura, o sistema salva automaticamente:
 - `figure_relative_heatmap_<data>.png`: mapa de calor relativo (`min` a `max` medido) filtrado, com eixos em metros e barra de cores.
 - `figure_waypoints_<data>.png`: mapa com os pontos efetivamente medidos coloridos por intensidade.
 - `heatmap_<data>.png`, `rel_heatmap_<data>.png`, `map_with_waypoints_<data>.png`: imagens brutas sobrepostas ao mapa.
+
+---
+
+## Testando no Gazebo no seu computador (macOS / Linux / Windows via Docker)
+
+Foi adicionado o pacote **`limo_gazebo_sim/`** e o ambiente **`gazebo-sim/`** (Docker ROS 2 Foxy + Gazebo 11 + Nav2 + RViz2 + noVNC no navegador) para testar toda a navegação autônoma e geração de heatmaps sem precisar do robô físico.
+
+### 1. Subir o ambiente Gazebo + Desktop noVNC
+```bash
+docker compose -f gazebo-sim/docker-compose.yml up -d --build
+```
+Abra no navegador: **http://localhost:6080/vnc.html** (clique em *Connect*).
+
+### 2. Iniciar o Gazebo 11 + Nav2 + RViz2 com o modelo do LIMO PRO
+```bash
+docker exec -d -e RMW_IMPLEMENTATION=rmw_cyclonedds_cpp limo-gazebo-sim bash -c \
+  "source /opt/ros/foxy/setup.bash && source /ros2_ws/install/setup.bash && ros2 launch limo_gazebo_sim gazebo_nav2.launch.py"
+```
+Aguarde ~15 segundos até o LIMO PRO aparecer na arena do Gazebo e o mapa/costmap carregar no RViz2 (a pose inicial `/initialpose` é publicada automaticamente).
+
+### 3. Executar a varredura autônoma de RSSI simulado
+```bash
+chmod +x gazebo-sim/run_survey.sh
+./gazebo-sim/run_survey.sh
+```
+No modo simulação (`simulate_rssi:=true`), o sinal Wi-Fi é simulado com modelo *log-distance path loss* + atenuação por paredes a partir do roteador virtual em `(2.4, -1.8)` (visível em verde no canto inferior direito da arena no Gazebo). Todos os heatmaps e o CSV são salvos automaticamente na pasta local **`sim_outputs/`**.
+
+Para encerrar o container quando terminar:
+```bash
+docker compose -f gazebo-sim/docker-compose.yml down
+```

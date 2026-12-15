@@ -1,0 +1,20 @@
+services:
+  limo-gazebo:
+    build:
+      context: ..
+      dockerfile: gazebo-sim/Dockerfile
+    container_name: limo-gazebo-sim
+    ports:
+      - "6080:6080"
+    volumes:
+      - ../sim_outputs:/root/heatmaps
+      - ../limo_wifi_heatmap:/ros2_ws/src/limo_wifi_heatmap
+      - ../limo_gazebo_sim:/ros2_ws/src/limo_gazebo_sim
+    environment:
+      - DISPLAY=:1
+      - LIBGL_ALWAYS_SOFTWARE=1
+      - QT_X11_NO_MITSHM=1
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+    shm_size: "1gb"
+    tty: true
+    stdin_open: true
