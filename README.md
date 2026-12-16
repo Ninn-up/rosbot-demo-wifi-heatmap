@@ -92,7 +92,7 @@ Siga a Seção 6.2 do manual do LIMO PRO:
   source /home/agilex/limo_ros2_ws/install/setup.bash
   ros2 launch limo_wifi_heatmap wifi_heatmap.launch.py \
     map_yaml:=/home/agilex/limo_ros2_ws/src/limo_ros2/limo_bringup/maps/meu_mapa.yaml \
-    density:=10 \
+    density:=40 \
     collision_range:=6 \
     num_measurements:=10 \
     show_gui:=false
