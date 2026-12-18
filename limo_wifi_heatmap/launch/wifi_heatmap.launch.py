@@ -84,6 +84,8 @@ def generate_launch_description():
         executable='heatmap_generator',
         name='heatmap_generator',
         output='screen',
+        sigterm_timeout='30',
+        sigkill_timeout='35',
         parameters=[{
             'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
             'path_to_yaml': ParameterValue(LaunchConfiguration('map_yaml'), value_type=str),

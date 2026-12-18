@@ -81,6 +81,8 @@ class HeatmapGeneratorNode(Node):
         self.height, self.width = self.map_img.shape[:2]
         self.rssi_data = []
         self.raw_records = []
+        self.generated = False
+        self._live_csv_path = None
 
         self.rssi_sub = self.create_subscription(
             RssiAtWaypoint, '/rssi_data', self.rssi_data_callback, 50
@@ -96,6 +98,32 @@ class HeatmapGeneratorNode(Node):
             f'Heatmap generator ready (map={image_path}, output_dir={self.output_dir})'
         )
 
+    def _log_info(self, message: str):
+        try:
+            if rclpy.ok():
+                self.get_logger().info(message)
+                return
+        except Exception:
+            pass
+        print(f'[heatmap_generator] {message}', flush=True)
+
+    def _append_live_csv(self, record):
+        os.makedirs(self.output_dir, exist_ok=True)
+        if self._live_csv_path is None:
+            ts = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
+            self._live_csv_path = os.path.join(
+                self.output_dir, f'rssi_measurements_live_{ts}.csv'
+            )
+            with open(self._live_csv_path, 'w', newline='', encoding='utf-8') as f:
+                writer = csv.writer(f)
+                writer.writerow(
+                    ['world_x_m', 'world_y_m', 'map_col', 'map_row', 'rssi_dbm']
+                )
+        with open(self._live_csv_path, 'a', newline='', encoding='utf-8') as f:
+            writer = csv.writer(f)
+            writer.writerow(record)
+            f.flush()
+
     def rssi_data_callback(self, msg: RssiAtWaypoint):
         col = int(round((msg.coordinates.x - self.map_origin.x) / self.map_resolution))
         row = (self.height - 1) - int(
@@ -105,10 +133,11 @@ class HeatmapGeneratorNode(Node):
         row = max(0, min(self.height - 1, row))
 
         rssi_val = int(msg.rssi)
+        record = (msg.coordinates.x, msg.coordinates.y, col, row, rssi_val)
         self.rssi_data.append(RssiWaypoint(col, row, rssi_val))
-        self.raw_records.append(
-            (msg.coordinates.x, msg.coordinates.y, col, row, rssi_val)
-        )
+        self.raw_records.append(record)
+        self.generated = False
+        self._append_live_csv(record)
         self.get_logger().info(
             f'Received RSSI sample #{len(self.rssi_data)}: {rssi_val} dBm at pixel ({col}, {row})'
         )
@@ -122,10 +151,16 @@ class HeatmapGeneratorNode(Node):
             writer.writerow(['world_x_m', 'world_y_m', 'map_col', 'map_row', 'rssi_dbm'])
             for rec in self.raw_records:
                 writer.writerow(rec)
-        self.get_logger().info(f'Saved raw RSSI CSV to {csv_path}')
+        self._log_info(f'Saved raw RSSI CSV to {csv_path}')
 
     def _save_and_plot_figures(
-        self, map_with_waypoints, final_map, rel_final_map, rssi_bounds, timestamp: str
+        self,
+        map_with_waypoints,
+        final_map,
+        rel_final_map,
+        rssi_bounds,
+        timestamp: str,
+        allow_gui: bool = True,
     ):
         # Figure 1: Absolute RSSI heatmap (-100 to 0 dBm)
         fig1 = plt.figure(figsize=(8, 7))
@@ -198,19 +233,19 @@ class HeatmapGeneratorNode(Node):
             bbox_inches='tight',
         )
 
-        self.get_logger().info(f'Saved annotated figures to {self.output_dir}')
+        self._log_info(f'Saved annotated figures to {self.output_dir}')
 
-        if self.show_gui and os.environ.get('DISPLAY'):
+        if allow_gui and self.show_gui and os.environ.get('DISPLAY'):
             plt.show()
         else:
             plt.close(fig1)
             plt.close(fig2)
             plt.close(fig3)
 
-    def trigger_callback(self, _msg: Empty):
+    def generate_and_save(self, reason: str = 'trigger'):
         if not self.rssi_data:
-            self.get_logger().warn(
-                'Trigger received, but no RSSI measurements were collected. Skipping.'
+            self._log_info(
+                f'Heatmap generation ({reason}) skipped: no RSSI measurements collected.'
             )
             return
 
@@ -218,8 +253,8 @@ class HeatmapGeneratorNode(Node):
         timestamp = datetime.datetime.now().strftime('%Y%m%d_%H%M%S')
         self._save_csv(timestamp)
 
-        self.get_logger().info(
-            f'Generating Wi-Fi RSSI heatmaps from {len(self.rssi_data)} measurements...'
+        self._log_info(
+            f'Generating Wi-Fi RSSI heatmaps ({reason}) from {len(self.rssi_data)} measurements...'
         )
         map_with_waypoints = add_waypoints(self.map_img, self.rssi_data)
         heatmap, _ = generate_heatmap(
@@ -253,12 +288,21 @@ class HeatmapGeneratorNode(Node):
             os.path.join(self.output_dir, f'rel_heatmap_{timestamp}.png'),
             cv2.cvtColor(rel_final_map, cv2.COLOR_RGB2BGR),
         )
-        self.get_logger().info(f'Saved raw heatmap PNGs to {self.output_dir}')
+        self._log_info(f'Saved raw heatmap PNGs to {self.output_dir}')
 
         self._save_and_plot_figures(
-            map_with_waypoints, final_map, rel_final_map, rssi_bounds, timestamp
+            map_with_waypoints,
+            final_map,
+            rel_final_map,
+            rssi_bounds,
+            timestamp,
+            allow_gui=(reason == 'trigger'),
         )
-        self.get_logger().info('Heatmap generation finished!')
+        self.generated = True
+        self._log_info('Heatmap generation finished!')
+
+    def trigger_callback(self, _msg: Empty):
+        self.generate_and_save(reason='trigger')
 
 
 def main(args=None):
@@ -269,6 +313,11 @@ def main(args=None):
     except KeyboardInterrupt:
         pass
     finally:
+        if node.rssi_data and not node.generated:
+            node._log_info(
+                'Ctrl+C / shutdown detected with unsaved measurements. Generating partial heatmap...'
+            )
+            node.generate_and_save(reason='ctrl+c')
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()

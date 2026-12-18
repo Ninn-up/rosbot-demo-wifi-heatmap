@@ -2,6 +2,7 @@
 
 from collections import namedtuple
 import datetime
+import math
 import os
 import time
 
@@ -54,6 +55,7 @@ class LimoWaypointRssiCollector(Node):
         self.declare_parameter('simulate_rssi', False)
         self.declare_parameter('ap_x', 2.0)
         self.declare_parameter('ap_y', 1.5)
+        self.declare_parameter('estimated_speed', 0.22)
 
         self.yaml_path = os.path.expanduser(
             self.get_parameter('path_to_yaml').get_parameter_value().string_value
@@ -99,6 +101,9 @@ class LimoWaypointRssiCollector(Node):
         )
         self.ap_y = float(
             self.get_parameter('ap_y').get_parameter_value().double_value
+        )
+        self.estimated_speed = float(
+            self.get_parameter('estimated_speed').get_parameter_value().double_value
         )
 
         # Publishers
@@ -147,9 +152,60 @@ class LimoWaypointRssiCollector(Node):
         patch = self.map_img[r_min:r_max + 1, c_min:c_max + 1, 0]
         return bool((patch >= 250).all())
 
+    @staticmethod
+    def _format_duration(seconds: float) -> str:
+        total_sec = int(round(max(0.0, seconds)))
+        hours, rem = divmod(total_sec, 3600)
+        minutes, secs = divmod(rem, 60)
+        if hours > 0:
+            return f'{hours} h {minutes:02d} min {secs:02d} s'
+        if minutes > 0:
+            return f'{minutes} min {secs:02d} s'
+        return f'{secs} s'
+
+    def _log_survey_estimate(
+        self, world_waypoints, rejected_count: int, preview_path: str
+    ):
+        n_pts = len(world_waypoints)
+        spacing_m = self.density * self.resolution
+        dist_m = 0.0
+        for i in range(1, n_pts):
+            dist_m += math.hypot(
+                world_waypoints[i].x - world_waypoints[i - 1].x,
+                world_waypoints[i].y - world_waypoints[i - 1].y,
+            )
+
+        meas_per_pt_s = self.num_measurements * self.measurement_interval
+        meas_time_s = n_pts * meas_per_pt_s
+        # Factor 1.35 accounts for detours around walls + 4.0 s Nav2 stop/maneuver overhead per point
+        move_time_s = (
+            (dist_m * 1.35) / max(0.05, self.estimated_speed) + n_pts * 4.0
+            if n_pts > 0
+            else 0.0
+        )
+        total_time_s = meas_time_s + move_time_s
+
+        summary = (
+            '\n============================================================\n'
+            ' RESUMO DA DISTRIBUICAO DE WAYPOINTS (LIMO Wi-Fi Heatmap)\n'
+            '------------------------------------------------------------\n'
+            f' Pontos validos gerados : {n_pts} (descartados: {rejected_count})\n'
+            f' Espacamento da grade   : {spacing_m:.2f} m (density={self.density} px)\n'
+            f' Percurso estimado      : ~{dist_m:.1f} m\n'
+            f' Tempo medindo RSSI     : ~{self._format_duration(meas_time_s)} '
+            f'({self.num_measurements} amostras x {self.measurement_interval:.1f}s/pt)\n'
+            f' Tempo de deslocamento  : ~{self._format_duration(move_time_s)} '
+            f'(vel. media ~{self.estimated_speed:.2f} m/s)\n'
+            f' TEMPO TOTAL ESTIMADO   : ~{self._format_duration(total_time_s)}\n'
+            f' Previa salva em        : {preview_path}\n'
+            '============================================================'
+        )
+        self.get_logger().info(summary)
+
     def generate_waypoints(self):
         preview_img = self.map_img.copy()
         valid_grid_wps = []
+        rejected_count = 0
 
         for row_idx, r in enumerate(range(0, self.height, self.density)):
             col_indices = list(range(0, self.width, self.density))
@@ -161,8 +217,9 @@ class LimoWaypointRssiCollector(Node):
                 if self.map_img[r, c, 0] >= 250:
                     if self._is_safe(r, c):
                         valid_grid_wps.append(GridWaypoint(r, c))
-                        cv2.circle(preview_img, (c, r), 2, (0, 255, 0), -1)
+                        cv2.circle(preview_img, (c, r), 3, (0, 255, 0), -1)
                     else:
+                        rejected_count += 1
                         cv2.circle(preview_img, (c, r), 2, (0, 0, 255), -1)
 
         os.makedirs(self.output_dir, exist_ok=True)
@@ -171,9 +228,14 @@ class LimoWaypointRssiCollector(Node):
             self.output_dir, f'waypoints_preview_{timestamp}.png'
         )
         cv2.imwrite(preview_path, preview_img)
-        self.get_logger().info(
-            f'Generated {len(valid_grid_wps)} safe waypoints (preview saved to {preview_path})'
-        )
+
+        world_waypoints = []
+        for wp in valid_grid_wps:
+            wx = wp.col * self.resolution + self.origin.x
+            wy = (self.height - 1 - wp.row) * self.resolution + self.origin.y
+            world_waypoints.append(WorldWaypoint(wx, wy))
+
+        self._log_survey_estimate(world_waypoints, rejected_count, preview_path)
 
         if self.show_preview and os.environ.get('DISPLAY'):
             try:
@@ -184,12 +246,6 @@ class LimoWaypointRssiCollector(Node):
                 cv2.waitKey(1500)
             except Exception as exc:
                 self.get_logger().warn(f'Could not open preview window: {exc}')
-
-        world_waypoints = []
-        for wp in valid_grid_wps:
-            wx = wp.col * self.resolution + self.origin.x
-            wy = (self.height - 1 - wp.row) * self.resolution + self.origin.y
-            world_waypoints.append(WorldWaypoint(wx, wy))
 
         return world_waypoints
 
